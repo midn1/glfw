@@ -32,6 +32,8 @@
 #include <stdio.h>
 #include <math.h>
 
+#include <JoyShockLibraryC.h>
+
 #define _GLFW_TYPE_AXIS     0
 #define _GLFW_TYPE_SLIDER   1
 #define _GLFW_TYPE_BUTTON   2
@@ -348,6 +350,7 @@ static BOOL CALLBACK deviceCallback(const DIDEVICEINSTANCE* di, void* user)
     int jid = 0;
     DIDEVCAPS dc;
     DIPROPDWORD dipd;
+    DIPROPGUIDANDPATH dipgp;
     IDirectInputDevice8* device;
     _GLFWobjenumWin32 data;
     _GLFWjoystick* js;
@@ -397,6 +400,46 @@ static BOOL CALLBACK deviceCallback(const DIDEVICEINSTANCE* di, void* user)
         return DIENUM_CONTINUE;
     }
 
+    ZeroMemory(&dipgp, sizeof(dipgp));
+    dipgp.diph.dwSize = sizeof(DIPROPGUIDANDPATH);
+    dipgp.diph.dwHeaderSize = sizeof(DIPROPHEADER);
+    dipgp.diph.dwObj = 0;
+    dipgp.diph.dwHow = DIPH_DEVICE;
+    if (FAILED(IDirectInputDevice8_GetProperty(device, DIPROP_GUIDANDPATH, &dipgp.diph)))
+    {
+        _glfwInputError(GLFW_PLATFORM_ERROR,
+                        "Win32: Failed to get GUID and path");
+
+        IDirectInputDevice8_Release(device);
+        return DIENUM_CONTINUE;
+    }
+    
+    char path[MAX_PATH];
+    if (!WideCharToMultiByte(CP_UTF8, 0,
+                             dipgp.wszPath, -1,
+                             path, sizeof(path),
+                             NULL, NULL))
+    {
+        _glfwInputError(GLFW_PLATFORM_ERROR,
+                        "Win32: Failed to convert path to UTF-8");
+
+        IDirectInputDevice8_Release(device);
+        return DIENUM_STOP;
+    }
+    
+    // Ensure JSL isn't already used
+    for (jid = 0;  jid <= GLFW_JOYSTICK_LAST;  jid++)
+    {
+        if (_glfw.joysticks[jid].connected && _glfw.joysticks[jid].win32.jslActive)
+        {
+            if (!stricmp(_glfw.joysticks[jid].win32.jslPath, path))
+            {
+                IDirectInputDevice8_Release(device);
+                return DIENUM_CONTINUE;
+            }
+        }
+    }
+    
     ZeroMemory(&dipd, sizeof(dipd));
     dipd.diph.dwSize = sizeof(dipd);
     dipd.diph.dwHeaderSize = sizeof(dipd.diph);
@@ -521,7 +564,7 @@ void _glfwDetectJoystickConnectionWin32(void)
 
             if (XInputGetCapabilities(index, 0, &xic) != ERROR_SUCCESS)
                 continue;
-
+            
             // Generate a joystick GUID that matches the SDL 2.0.5+ one
             sprintf(guid, "78696e707574%02x000000000000000000",
                     xic.SubType & 0xff);
@@ -532,6 +575,71 @@ void _glfwDetectJoystickConnectionWin32(void)
 
             js->win32.index = index;
 
+            _glfwInputJoystick(js, GLFW_CONNECTED);
+        }
+    }
+    
+    if (_glfw.win32.jslActive)
+    {
+        int jslDevices = JslConnectDevices();
+        int *jslIds = calloc(jslDevices, sizeof(*jslIds));
+        JslGetConnectedDeviceHandles(jslIds, jslDevices);
+        
+        for (int i = 0; i < jslDevices; i++)
+        {
+            int jid;
+            for (jid = 0; jid <= GLFW_JOYSTICK_LAST; jid++)
+            {
+                if (_glfw.joysticks[jid].connected && _glfw.joysticks[jid].win32.jsl == jslIds[i])
+                {
+                    break;
+                }
+            }
+            
+            if (jid <= GLFW_JOYSTICK_LAST)
+                continue;
+            
+            const char *name = "Unknown Joystick";
+            
+            switch (JslGetControllerType(jslIds[i])) {
+            case JS_TYPE_JOYCON_LEFT:
+                name = "Nintendo Switch Joy-Con (L)";
+                break;
+            case JS_TYPE_JOYCON_RIGHT:
+                name = "Nintendo Switch Joy-Con (R)";
+                break;
+            case JS_TYPE_PRO_CONTROLLER:
+                name = "Nintendo Switch Pro Controller";
+                break;
+            case JS_TYPE_DS4:
+                name = "Sony DualShock 4";
+                break;
+            case JS_TYPE_DS:
+                name = "Sony DualSense";
+                break;
+            }
+            
+            char guid[33];
+            // I do not know if SDL compatibility here makes sense, but I leave it in case
+            sprintf(guid, "78696e707574%02x000fefe00000000000",
+                    JslGetControllerType(jslIds[i]));
+            
+            int pathsize = JslGetPath(jslIds[i], NULL, 0);
+            char *path = calloc(pathsize, 1);
+            JslGetPath(jslIds[i], path, pathsize);
+            
+            // disableDIJoystick(path);
+            
+            _GLFWjoystick *js = _glfwAllocJoystick(name, guid, 6, 12, 1);
+            if (!js)
+            {
+                continue;
+            }
+            
+            js->win32.jslActive = GLFW_TRUE;
+            js->win32.jsl = jslIds[i];
+            js->win32.jslPath = path;
+            
             _glfwInputJoystick(js, GLFW_CONNECTED);
         }
     }
@@ -681,6 +789,60 @@ GLFWbool _glfwPollJoystickWin32(_GLFWjoystick* js, int mode)
             }
         }
     }
+    else if(js->win32.jslActive)
+    {
+        JOY_SHOCK_STATE state = JslGetSimpleState(js->win32.jsl);
+        
+        _glfwInputJoystickButton(js, 0, !!(state.buttons & JSMASK_E));
+        _glfwInputJoystickButton(js, 1, !!(state.buttons & JSMASK_S));
+        _glfwInputJoystickButton(js, 2, !!(state.buttons & JSMASK_N));
+        _glfwInputJoystickButton(js, 3, !!(state.buttons & JSMASK_W));
+        _glfwInputJoystickButton(js, 4, !!(state.buttons & JSMASK_L));
+        _glfwInputJoystickButton(js, 5, !!(state.buttons & JSMASK_R));
+        _glfwInputJoystickButton(js, 6, !!(state.buttons & JSMASK_MINUS));
+        _glfwInputJoystickButton(js, 7, !!(state.buttons & JSMASK_PLUS));
+        _glfwInputJoystickButton(js, 8, !!(state.buttons & JSMASK_LCLICK));
+        _glfwInputJoystickButton(js, 9, !!(state.buttons & JSMASK_RCLICK));
+        _glfwInputJoystickButton(js, 10, !!(state.buttons & JSMASK_HOME));
+        _glfwInputJoystickButton(js, 11, !!(state.buttons & JSMASK_CAPTURE));
+        
+        int dpad = 0;
+        if (state.buttons & JSMASK_UP)
+        {
+            dpad |= GLFW_HAT_UP;
+        }
+        if (state.buttons & JSMASK_DOWN)
+        {
+            dpad |= GLFW_HAT_DOWN;
+        }
+        if (state.buttons & JSMASK_LEFT)
+        {
+            dpad |= GLFW_HAT_LEFT;
+        }
+        if (state.buttons & JSMASK_RIGHT)
+        {
+            dpad |= GLFW_HAT_RIGHT;
+        }
+        _glfwInputJoystickHat(js, 0, dpad);
+        
+        _glfwInputJoystickAxis(js, 0, state.stickLX);
+        _glfwInputJoystickAxis(js, 1, state.stickLY);
+        _glfwInputJoystickAxis(js, 2, state.stickRX);
+        _glfwInputJoystickAxis(js, 3, state.stickRY);
+        _glfwInputJoystickAxis(js, 4, state.lTrigger * 2 - 1);
+        _glfwInputJoystickAxis(js, 5, state.rTrigger * 2 - 1);
+        
+        if (js->motion)
+        {
+            IMU_STATE imu = JslGetIMUState(js->win32.jsl);
+            js->motion->linacc[0] = imu.accelX;
+            js->motion->linacc[1] = imu.accelY;
+            js->motion->linacc[2] = imu.accelZ;
+            js->motion->rotvel[0] = imu.gyroX;
+            js->motion->rotvel[1] = imu.gyroY;
+            js->motion->rotvel[2] = imu.gyroZ;
+        }
+    }
     else
     {
         int i, dpad = 0;
@@ -761,6 +923,30 @@ void _glfwUpdateGamepadGUIDWin32(char* guid)
         sprintf(guid, "03000000%.4s0000%.4s000000000000",
                 original, original + 4);
     }
+}
+
+void _glfwCreateJoystickMotionWin32(_GLFWjoystick* js)
+{
+    js->motionInit = GLFW_TRUE;
+    
+    if (js->motion)
+    {
+        return;
+    }
+    
+    if (!js->win32.jslActive)
+    {
+        return;
+    }
+    
+    _GLFWmotion *mo = _glfw_calloc(1, sizeof(*mo));
+    
+    if (!mo)
+    {
+        return;
+    }
+    
+    js->motion = mo;
 }
 
 #endif // _GLFW_WIN32

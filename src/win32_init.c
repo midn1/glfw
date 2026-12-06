@@ -31,6 +31,8 @@
 
 #include <stdlib.h>
 
+#include <JoyShockLibraryC.h>
+
 static const GUID _glfw_GUID_DEVINTERFACE_HID =
     {0x4d1e55b2,0xf16f,0x11cf,{0x88,0xcb,0x00,0x11,0x11,0x00,0x00,0x30}};
 
@@ -133,6 +135,9 @@ static GLFWbool loadLibraries(void)
             }
         }
     }
+    
+    // Make conditional?
+    _glfw.win32.jslActive = GLFW_TRUE;
 
     _glfw.win32.dwmapi.instance = _glfwPlatformLoadModule("dwmapi.dll");
     if (_glfw.win32.dwmapi.instance)
@@ -318,7 +323,10 @@ static LRESULT CALLBACK helperWindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LP
         {
             if (!_glfw.joysticksInitialized)
                 break;
-
+            
+            // This is okay to call repeatedly since JSL version 3
+            JslConnectDevices();
+            
             if (wParam == DBT_DEVICEARRIVAL)
             {
                 DEV_BROADCAST_HDR* dbh = (DEV_BROADCAST_HDR*) lParam;
@@ -597,6 +605,7 @@ GLFWbool _glfwConnectWin32(int platformID, _GLFWplatform* platform)
         .pollJoystick = _glfwPollJoystickWin32,
         .getMappingName = _glfwGetMappingNameWin32,
         .updateGamepadGUID = _glfwUpdateGamepadGUIDWin32,
+        .createJoystickMotion = _glfwCreateJoystickMotionWin32,
         .freeMonitor = _glfwFreeMonitorWin32,
         .getMonitorPos = _glfwGetMonitorPosWin32,
         .getMonitorContentScale = _glfwGetMonitorContentScaleWin32,

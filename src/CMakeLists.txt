@@ -38,10 +38,21 @@ if (GLFW_BUILD_COCOA)
 endif()
 
 if (GLFW_BUILD_WIN32)
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    add_subdirectory("${GLFW_SOURCE_DIR}/JoyShockLibrary" "${CMAKE_CURRENT_BINARY_DIR}/JoyShockLibrary")
+    set_target_properties(JoyShockLibrary PROPERTIES
+        INTERFACE_LINK_LIBRARIES "hidapi"
+        INTERFACE_INCLUDE_DIRECTORIES ""
+    )
+    
     target_compile_definitions(glfw PRIVATE _GLFW_WIN32)
     target_sources(glfw PRIVATE win32_platform.h win32_joystick.h win32_init.c
                                 win32_joystick.c win32_monitor.c win32_window.c
                                 wgl_context.c)
+    target_include_directories(glfw PRIVATE
+        "${GLFW_SOURCE_DIR}/JoyShockLibrary/JoyShockLibrary"
+        "${GLFW_SOURCE_DIR}/JoyShockLibrary/JoyShockLibrary/hidapi")
+    target_link_libraries(glfw PRIVATE JoyShockLibrary)
 endif()
 
 if (GLFW_BUILD_X11)
@@ -337,7 +348,7 @@ set(GLFW_PKG_CONFIG_LIBS_PRIVATE "${libs}" CACHE INTERNAL
 configure_file("${GLFW_SOURCE_DIR}/CMake/glfw3.pc.in" glfw3.pc @ONLY)
 
 if (GLFW_INSTALL)
-    install(TARGETS glfw
+    install(TARGETS glfw JoyShockLibrary hidapi
             EXPORT glfwTargets
             RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
             ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"

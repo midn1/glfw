@@ -26,6 +26,7 @@
 
 #define GLFW_WIN32_JOYSTICK_STATE         _GLFWjoystickWin32 win32;
 #define GLFW_WIN32_LIBRARY_JOYSTICK_STATE
+#define GLFW_WIN32_MOTION_STATE
 
 // Joystick element (axis, button or slider)
 //
@@ -44,8 +45,13 @@ typedef struct _GLFWjoystickWin32
     IDirectInputDevice8W*   device;
     DWORD                   index;
     GUID                    guid;
+    
+    int                     jslActive;
+    int                     jsl;
+    char                    *jslPath;
 } _GLFWjoystickWin32;
 
 void _glfwDetectJoystickConnectionWin32(void);
 void _glfwDetectJoystickDisconnectionWin32(void);
 
+void _glfwCreateJoystickMotionWin32(_GLFWjoystick* js);

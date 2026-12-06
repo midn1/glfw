@@ -1264,7 +1264,7 @@ static LRESULT CALLBACK windowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM l
             return 0;
         }
     }
-
+    
     return DefWindowProcW(hWnd, uMsg, wParam, lParam);
 }
 

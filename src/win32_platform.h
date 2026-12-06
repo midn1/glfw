@@ -402,6 +402,8 @@ typedef struct _GLFWlibraryWin32
     UINT                mouseTrailSize;
     // The cursor handle to use to hide the cursor (NULL or a transparent cursor)
     HCURSOR             blankCursor;
+    // JoyShockLibrary for motion-sensing joysticks
+    GLFWbool            jslActive;
 
     struct {
         HINSTANCE                       instance;
