@@ -444,15 +444,15 @@ GLFWbool _glfwPollJoystickLinux(_GLFWjoystick* js, int mode)
             {
                 if (e.code == ABS_X)
                 {
-                    mo->linacc[0] = e.value / (float) mo->linmo.xresolution * 9.81;
+                    mo->linacc[0] = e.value / (float) mo->linmo.xresolution;
                 }
                 else if (e.code == ABS_Y)
                 {
-                    mo->linacc[1] = e.value / (float) mo->linmo.yresolution * 9.81;
+                    mo->linacc[2] = -e.value / (float) mo->linmo.yresolution;
                 }
                 else if (e.code == ABS_Z)
                 {
-                    mo->linacc[2] = e.value / (float) mo->linmo.zresolution * 9.81;
+                    mo->linacc[1] = e.value / (float) mo->linmo.zresolution;
                 }
                 else if (e.code == ABS_RX)
                 {
@@ -460,11 +460,11 @@ GLFWbool _glfwPollJoystickLinux(_GLFWjoystick* js, int mode)
                 }
                 else if (e.code == ABS_RY)
                 {
-                    mo->rotvel[1] = e.value / (float) mo->linmo.ryresolution;
+                    mo->rotvel[2] = -e.value / (float) mo->linmo.ryresolution;
                 }
                 else if (e.code == ABS_RZ)
                 {
-                    mo->rotvel[2] = e.value / (float) mo->linmo.rzresolution;
+                    mo->rotvel[1] = e.value / (float) mo->linmo.rzresolution;
                 }
             }
         }
